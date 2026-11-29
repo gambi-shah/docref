@@ -1,7 +1,7 @@
 """Build and verify arbitrary-label references in a dedicated scratch directory.
 
 Usage: python check-labels.py QA_DIR
-Requires LuaLaTeX, docref on the TeX search path, and pypdf.
+Requires LuaLaTeX, pdftotext, docref on the TeX search path, and pypdf.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -64,7 +64,10 @@ def check(directory):
         assert "Package docref Warning:" not in log, job
         assert "External AUX must never be executed" not in log, job
         reader = PdfReader(directory / (job + ".pdf"))
-        text = "\n".join(page.extract_text() for page in reader.pages)
+        text = subprocess.run(
+            ["pdftotext", "-layout", str(directory / (job + ".pdf")), "-"],
+            capture_output=True, text=True, check=True,
+        ).stdout
         for expected in ("Figure 1.1: Diagram caption, page 1.",
                          "Table 1.1: Table caption.", "Equation 1.1; item 1.",
                          "Ex A-1(a): Worked example.",
@@ -72,7 +75,7 @@ def check(directory):
                          "Legacy record A-1(a), page vii."):
             assert expected in text, (job, text)
         actions = [a.get_object()["/A"]
-                   for page in reader.pages for a in page.get("/Annots", [])
+                   for page in reader.pages for a in (page["/Annots"].get_object() if page.get("/Annots") else [])
                    if "/A" in a.get_object()]
         expected = (["chapter.1"] * 2 + ["figure.1.1"] * 3
                     + ["table.1.1"] * 2 + ["equation.1.1", "Item.1"]

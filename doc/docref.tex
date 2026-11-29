@@ -1,6 +1,6 @@
 % !TeX program = lualatex
 \documentclass{article}
-\ProvidesFile{docref.tex}[2026/10/26 v0.2 docref manual]
+\ProvidesFile{docref.tex}[2026/11/29 v0.3.0 docref manual]
 \usepackage{iftex}
 \ifLuaTeX\else
   \PackageError{docref manual}{LuaLaTeX is required}{Compile this manual with LuaLaTeX.}
@@ -10,15 +10,32 @@
 \usepackage{datemultical}
 \dmcset{docref}{\pkgmeta[year]{docref}}{\pkgmeta[month]{docref}}{\pkgmeta[day]{docref}}
 \usepackage{docref}
+\usepackage[manual]{amikhteh-logo}
 \usepackage[colorlinks]{hyperref}
 \DocRefSource{geometry}{geometry-labels.aux}[geometry.pdf]
 
-\title{The \texttt{docref} Package}
-\author{Amer Amikhteh}
-\date{Version \pkgmeta[version]{docref}\\[2pt]\dmc{docref}{long}}
+\definecolor{bbCoverInk}{HTML}{283F46}
+\definecolor{bbCoverCream}{HTML}{EBDDB9}
+\definecolor{bbCoverRose}{HTML}{DDBBAA}
+\AmikhtehLogoFooterSetup{size=9mm,footskip=14mm}
+\pagestyle{amikhteh-logo}
 
 \begin{document}
-\maketitle
+\AmikhtehLogoFooterTitle{}
+\noindent
+\begin{tikzpicture}
+  \node[fill=bbCoverInk,inner sep=5mm,outer sep=0pt,
+    text width=\dimexpr\linewidth-10mm\relax,align=left] (panel) {%
+    {\sffamily\small\color{bbCoverRose}PACKAGE GUIDE}\par\medskip
+    {\sffamily\fontsize{29}{33}\selectfont\color{bbCoverCream}docref}\par\smallskip
+    {\sffamily\color{bbCoverCream}Cross-references to package documentation}%
+  };
+  \fill[bbCoverRose] ([xshift=-1.5mm]panel.south east) rectangle (panel.north east);
+  \node[anchor=north east,inner sep=2mm] at (panel.north east)
+    {\AmikhtehLogo[size=18mm,primary=bbCoverCream,accent=bbCoverRose]};
+\end{tikzpicture}\par\smallskip
+\noindent Version \pkgmeta[version]{docref}\quad---\quad
+\dmc{docref}{long}\hfill Amer Amikhteh
 
 \begin{abstract}
     \noindent\texttt{docref} retrieves reference numbers, titles, and page numbers
@@ -80,6 +97,29 @@ The optional final argument selects a PDF file or URL. Otherwise the PDF
 is sought beside the source and in TeX's documentation search path.
 A fragment's \verb|% !TeX root = manual.tex| comment selects its main
 document. An auxiliary file can be registered without the TeX source.
+
+When the source label or auxiliary file is unavailable, a PDF
+bookmark can be registered by its exact title:
+\begin{verbatim}
+\DocRefPDF{pkg}{manual.pdf}[https://example.org/manual.pdf]
+\DocRefBookmark{pkg}{my-label}{Heading title}
+See Section~\docref{pkg}{my-label}.
+\end{verbatim}
+Register the local PDF before its bookmarks. The title must identify exactly
+one bookmark, including among nested bookmarks; a leading section number in
+Latin, Persian, or Arabic digits may be omitted from the registered title.
+The PDF supplies the title,
+printed page label, and section number when the bookmark contains one.
+Without a page label, the physical page number is used. An absent number
+cannot be obtained with \verb|\docref|; use \verb|\docnameref| or
+\verb|\docpageref| instead.
+
+Named destinations produce exact local or online links. A direct destination
+is linked only if an identical named destination exists; otherwise the value
+is shown without a link. The optional URL may include a query string; any
+existing fragment is replaced by the named destination. If the online PDF
+differs from the local one, its destination may differ. Bookmarks using
+external actions rather than destinations within that PDF are not resolved.
 
 \section{Labels and lookup rules}
 For complete references, make the built manual's \texttt{.aux} file

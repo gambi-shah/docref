@@ -60,7 +60,7 @@ for order, language in [('before','english'),('after','english'),
  text='\n'.join(page.extract_text() for page in reader.pages)
  assert text.count('Target code & 50%') == 3, (job, text)
  assert 'Résumé – données' in text and 'iii' in text and '40' in text, (job,text)
- actions=[a.get_object()['/A'] for p in reader.pages for a in p.get('/Annots',[])
+ actions=[a.get_object()['/A'] for p in reader.pages for a in (p['/Annots'].get_object() if p.get('/Annots') else [])
           if '/A' in a.get_object()]
  if order in {'none','draft'}:
   assert not actions, (job,actions)

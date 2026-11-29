@@ -22,8 +22,8 @@
 --
 -- The current maintainer of this work is Amer Amikhteh.
 --
--- Version: 0.2
--- Date: 2026-10-26
+-- Version: 0.3.0
+-- Date: 2026-11-29
 
 
 
@@ -454,6 +454,21 @@ local sources = {}
 local cache = {}
 local documents = {}
 local link_documents = {}
+local bookmark_documents = {}
+local bookmark_reference
+
+function M.register_pdf(package, pdf, url)
+  local key = package_key(package)
+  assert(key ~= "" and trim(pdf) ~= "", "Package and PDF names must not be empty")
+  bookmark_documents[key] = {pdf = trim(pdf), url = trim(url or ""), headings = {}}
+end
+
+function M.register_bookmark(package, label, title)
+  local document = assert(bookmark_documents[package_key(package)], "Register the PDF first")
+  label, title = trim(label), trim(title)
+  assert(label ~= "" and title ~= "", "Bookmark label and title must not be empty")
+  document.headings[label] = title
+end
 
 local CACHE_VERSION = "4"
 local cache_path = (tex and tex.jobname or "docref") .. ".docref.aux"
@@ -707,6 +722,14 @@ function M.reference(package, label, field)
   assert(field == "number" or field == "name" or field == "page",
     "Unknown reference field: " .. tostring(field))
 
+  local document = bookmark_documents[key]
+  if document and document.headings[label] then
+    local record = bookmark_reference(document, label)
+    local value = record[field]
+    assert(value and value ~= "", "Cannot determine " .. field .. " for label '" .. label .. "'")
+    return value
+  end
+
   cache[key] = cache[key] or {}
   local entry = cache[key][label]
   local valid = entry and entry.source == (sources[key] or entry.source)
@@ -869,10 +892,10 @@ end
 local pdf_names = {}
 local function destinations(path)
   if pdf_names[path] then
-    return pdf_names[path].names, pdf_names[path].checked
+    return pdf_names[path].names, pdf_names[path].checked, pdf_names[path].outlines
   end
   local names = {}
-  local entry = {names = names, checked = false}
+  local entry = {names = names, checked = false, outlines = {}}
   pdf_names[path] = entry
   if not pdfe then return names, false end
   local ok, doc = pcall(pdfe.open, path)
@@ -933,8 +956,9 @@ local function destinations(path)
       end
       local signature = table.concat(parts, "/")
       if not signatures[signature] then
-        -- The generic array reader is one-based; typed accessors are zero-based.
-        local kind, _, object = pdfe.getfromarray(array, 1)
+        -- LuaTeX versions return the object number as either value or detail.
+        local kind, value, detail = pdfe.getfromarray(array, 1)
+        local object = type(value) == "number" and value or detail
         local page = kind == 10 and page_numbers[object] or nil
         signatures[signature] = {page = page_label(page)}
       end
@@ -962,6 +986,14 @@ local function destinations(path)
         names[name] = destination(old, name) or {}
       end
     end
+    local anchors = {}
+    local ordered = {}
+    for name in pairs(names) do ordered[#ordered + 1] = name end
+    table.sort(ordered)
+    for _, name in ipairs(ordered) do
+      local dest = names[name]
+      if not anchors[dest] then anchors[dest] = name end
+    end
     local seen = {}
     local function outlines(item)
       while item and not seen[tostring(item)] do
@@ -971,8 +1003,10 @@ local function destinations(path)
         if action and pdfe.getname(action, "S") == "GoTo" then target, key = action, "D" end
         local name = pdfe.getstring(target, key, true) or pdfe.getname(target, key)
         local dest = name and names[name] or destination(target, key)
-        if dest and not dest.title then
-          dest.title = pdf_text(pdfe.getstring(item, "Title", true))
+        local title = pdf_text(pdfe.getstring(item, "Title", true))
+        if dest and title then
+          entry.outlines[#entry.outlines + 1] = {
+            title = title, dest = dest, anchor = name or anchors[dest]}
         end
         outlines(pdfe.getdictionary(item, "First"))
         item = pdfe.getdictionary(item, "Next")
@@ -982,7 +1016,7 @@ local function destinations(path)
     if outline then outlines(pdfe.getdictionary(outline, "First")) end
   end)
   pdfe.close(doc)
-  return names, entry.checked
+  return names, entry.checked, entry.outlines
 end
 
 local function pdf_file(name)
@@ -990,6 +1024,39 @@ local function pdf_file(name)
   if f then f:close(); return absolute(name) end
   local path = kpse.find_file(name, "TeX system documentation")
   if path then return absolute(path) end
+end
+
+local function bookmark_number(title)
+  local first = true
+  for index, codepoint in utf8.codes(title) do
+    local digit = (codepoint >= 0x30 and codepoint <= 0x39)
+      or (codepoint >= 0x660 and codepoint <= 0x669)
+      or (codepoint >= 0x6F0 and codepoint <= 0x6F9)
+    if not digit and (first or codepoint ~= 0x2E) then
+      local name = title:sub(index):match("^%s+(.+)$")
+      if not first and name then return title:sub(1, index - 1), name end
+      return nil, nil
+    end
+    first = false
+  end
+end
+
+bookmark_reference = function(document, label)
+  local path = assert(pdf_file(document.pdf) or kpse.find_file(document.pdf),
+    "Cannot find PDF manual: " .. document.pdf)
+  local _, checked, outlines = destinations(path)
+  assert(checked, "Cannot read PDF manual: " .. path)
+  local wanted, found = document.headings[label]
+  for _, bookmark in ipairs(outlines) do
+    local number, title = bookmark_number(bookmark.title)
+    if title == wanted or bookmark.title == wanted then
+      assert(not found, "Ambiguous PDF bookmark: " .. wanted)
+      found = {number = number, name = title or bookmark.title,
+        page = bookmark.dest.page, anchor = bookmark.anchor}
+    end
+  end
+  assert(found, "Cannot locate PDF bookmark: " .. wanted)
+  return found
 end
 
 local function document_info(package, source)
@@ -1032,7 +1099,7 @@ end
 local function reference_anchor(info, label, number, title)
   if not info.loaded_names then
     if not info.file:match("^%a[%w+.-]+://") then
-      info.names, info.checked = destinations(info.file)
+      info.names, info.checked, info.outlines = destinations(info.file)
     end
     info.loaded_names = true
   end
@@ -1051,10 +1118,10 @@ local function reference_anchor(info, label, number, title)
     -- Unnumbered headings have no standard numbered destination. Accept only
     -- one distinct destination whose bookmark title matches the source title.
     local wanted, matched = plain_text(title), nil
-    for name, dest in pairs(info.names) do
-      if dest.title == wanted then
-        if matched and matched ~= dest then return nil end
-        anchor, matched = name, dest
+    for _, bookmark in ipairs(info.outlines or {}) do
+      if bookmark.title == wanted and bookmark.anchor then
+        if matched and matched ~= bookmark.dest then return nil end
+        anchor, matched = bookmark.anchor, bookmark.dest
       end
     end
   end
@@ -1068,7 +1135,19 @@ reference_value = function(info, label, entry, field)
   local dest = anchor and info.names[anchor]
   if dest then
     if field == "page" then return dest.page end
-    local title = dest.title
+    local title
+    for _, bookmark in ipairs(info.outlines or {}) do
+      if bookmark.dest == dest then
+        local unnumbered = number and bookmark.title:gsub(
+          "^" .. number:gsub("([^%w])", "%%%1") .. "%s+", "") or bookmark.title
+        if entry.title and (bookmark.title == plain_text(entry.title) or
+            unnumbered == plain_text(entry.title)) then
+          title = bookmark.title
+          break
+        end
+        title = title or bookmark.title
+      end
+    end
     if title and number then
       title = title:gsub("^" .. number:gsub("([^%w])", "%%%1") .. "%s+", "")
     end
@@ -1079,6 +1158,18 @@ end
 function M.link_target(package, label)
   local key = package_key(package)
   label = trim(label)
+  local document = bookmark_documents[key]
+  if document and document.headings[label] then
+    local record = bookmark_reference(document, label)
+    if not record.anchor then return nil end
+    if document.url ~= "" then
+      local anchor = record.anchor:gsub("([^%w%-%._~])", function(char)
+        return string.format("%%%02X", char:byte())
+      end)
+      return document.url:gsub("#.*$", ""), "nameddest=" .. anchor
+    end
+    return pdf_file(document.pdf), record.anchor
+  end
   local info = link_documents[key]
   if not info or not info.file then return nil end
   local entry = cache[key] and cache[key][label]

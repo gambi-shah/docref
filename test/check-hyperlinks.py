@@ -33,7 +33,7 @@ def check(directory):
         actions = [
             annot.get_object()["/A"]
             for page in reader.pages
-            for annot in page.get("/Annots", [])
+            for annot in (page["/Annots"].get_object() if page.get("/Annots") else [])
             if "/A" in annot.get_object()
         ]
         if order in {"none", "draft"}:
@@ -91,7 +91,7 @@ def check_example(path):
     reader = PdfReader(path)
     actions = [
         annot.get_object()["/A"]
-        for page in reader.pages for annot in page.get("/Annots", [])
+        for page in reader.pages for annot in (page["/Annots"].get_object() if page.get("/Annots") else [])
         if annot.get_object().get("/A", {}).get("/S") == "/GoToR"
     ]
     assert len(actions) == len(expected), actions

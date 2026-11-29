@@ -1,4 +1,4 @@
-LaTeX Package: DocRef v0.2 2026-10-26
+LaTeX Package: DocRef v0.3.0 2026-11-29
 ----------------------------------------
 
 Cross-references to external LaTeX package documentation.
@@ -38,6 +38,25 @@ types, including figures, tables, equations, and custom counters. Titles
 require `nameref` or `hyperref` in the target manual; exact destinations
 require `hyperref` there. Without auxiliary records, lookup is limited to
 source headings and PDF information.
+
+When no source label is available, `\DocRefPDF{pkg}{manual.pdf}[URL]`
+and `\DocRefBookmark{pkg}{label}{Heading title}` select a PDF
+bookmark by its exact, unique title. The local PDF supplies the reference
+data; a number is available only if it appears in the bookmark. Register the
+PDF first. Repeated titles are ambiguous even when they share a destination.
+Direct destinations without an identical named destination are displayed
+without a link. The optional URL selects the link target; query strings are
+preserved and any existing fragment is replaced by the destination. The
+online PDF must have the same named destinations as the local PDF.
+Bookmarks targeting an external document are not resolved.
+
+## Tests
+
+The regression checks require LuaLaTeX, the TeX packages used by the test
+fixtures, `pdftotext` (Poppler), and Python 3 with `pypdf`. Run
+`python3 test/check-pdf-bookmarks.py` for PDF bookmarks. The complete suite
+can be run with `python3 test/run-tests.py`; generated files stay in temporary
+directories. Persian fixtures require the Amiri font.
 
 ## Installation
 
