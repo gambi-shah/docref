@@ -97,6 +97,14 @@ legacy \docref{legacy}{sec:target}.
 \docnameref{local}{preface}.
 Unlinked: \docref{local}{direct}, \docnameref{local}{direct},
 \docpageref{remote}{direct}, \docref*{remote}{target}.
+\begin{itemize}
+\item List reference: \docref*{local}{target}, \docnameref*{local}{target},
+\docpageref*{local}{target}.
+\item Linked reference: \docref{local}{target}.
+\begin{enumerate}
+\item Nested reference: \docref*{local}{opening}.
+\end{enumerate}
+\end{itemize}
 \par\begingroup\fontspec{Amiri}
 Latin: \docref*{local}{latin-digits} | \docnameref*{local}{latin-digits} | \docpageref*{local}{latin-digits}.\par
 Persian: \docref*{local}{persian-digits} | \docnameref*{local}{persian-digits} | \docpageref*{local}{persian-digits}.\par
@@ -137,6 +145,9 @@ Arabic: \docref*{local}{arabic-digits} | \docnameref*{local}{arabic-digits} | \d
         reader = PdfReader(work / (order + ".pdf"))
         text = subprocess.run(["pdftotext", "-layout", str(work / (order + ".pdf")), "-"],
                               check=True, capture_output=True, text=True).stdout
+        assert "List reference: 2, Useful heading, 1." in text, (order, text)
+        assert "Linked reference: 2." in text, (order, text)
+        assert "Nested reference: 1." in text, (order, text)
         for expected in ("1.2.3 | Latin digits | 1", "۲.۳.۱ | Persian digits | 1",
                          "٢.٣.١ | Arabic digits | 1"):
             assert expected in text, (order, expected, text)
@@ -152,7 +163,8 @@ Arabic: \docref*{local}{arabic-digits} | \docnameref*{local}{arabic-digits} | \d
         assert actions[2]["/URI"] == "https://example.invalid/manual.pdf?lang=en&v=1#nameddest=section.2", actions
         assert actions[3]["/URI"] == "https://example.invalid/manual.pdf#section.2", actions
         assert actions[4]["/S"] == "/GoToR" and actions[4]["/D"] == "section*.1", actions
-        assert len(actions) == 5, actions
+        assert len(actions) == 6, actions
+        assert actions[5]["/S"] == "/GoToR" and actions[5]["/D"] == "section.2", actions
         assert any("Reference 2; Preface" in item.title for item in reader.outline), reader.outline
         assert "Token not allowed in a PDF string" not in (work / (order + ".log")).read_text()
         print(order, "named/direct destinations, duplicates, Unicode, nesting, page labels and links verified")

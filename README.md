@@ -1,4 +1,4 @@
-LaTeX Package: DocRef v0.3.0 2026-11-29
+LaTeX Package: DocRef v0.3.1 2026-11-30
 ----------------------------------------
 
 Cross-references to external LaTeX package documentation.

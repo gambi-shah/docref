@@ -22,7 +22,7 @@
 
 
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{docref}[2026/11/29 v0.3.0 Package documentation references]
+\ProvidesPackage{docref}[2026/11/30 v0.3.1 Package documentation references]
 
 \RequirePackage{iftex}
 
@@ -135,7 +135,6 @@
             local label   = "\luaescapestring{#4}"
             local ok, result = pcall(docref.reference, package, label, "#1")
             local document, anchor = "", ""
-
             if ok then
             if (\docref@hyper) then
             local linked, file, destination = pcall(docref.link_target, package, label)
